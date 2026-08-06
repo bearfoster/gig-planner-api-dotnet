@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/GigPlanner.Api/GigPlanner.Api.csproj" />
+  <Project Path="tests/GigPlanner.Api.Tests/GigPlanner.Api.Tests.csproj" />
+</Solution>
