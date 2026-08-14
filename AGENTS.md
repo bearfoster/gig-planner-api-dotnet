@@ -68,9 +68,10 @@
 
 - Implement complete vertical use cases rather than constructing every layer in
   isolation.
-- Use the corresponding execution plan under
-  `../gig-planner-fe/specs/execution/`, or create it there before substantial
-  phase work. Include applicable traceability IDs and completion checks.
+- Before editing for a phase, read the entire corresponding execution plan under
+  `../gig-planner-fe/specs/execution/`, including every referenced prerequisite.
+  Create it there first if it does not exist, with applicable traceability IDs
+  and completion checks.
 - Preserve unrelated working-tree changes. Inspect status before editing and
   stage only files belonging to the requested change.
 - Use `rg`/`rg --files` for search and `apply_patch` for authored edits. Let .NET
