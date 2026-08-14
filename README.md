@@ -16,6 +16,7 @@ The API listens on `http://localhost:5090`, creates `gig-planner.db` on first la
 - Health: `http://localhost:5090/health`
 - OpenAPI JSON: `http://localhost:5090/openapi/v1.json`
 - Events: `http://localhost:5090/api/v1/events`
+- Artists (MVC controller): `http://localhost:5090/api/v1/artists`
 
 Run the contract-focused integration suite with:
 
@@ -90,15 +91,19 @@ For this greenfield version, `EnsureCreated` builds the provider's schema from t
 ## Structure and boundaries
 
 ```text
-HTTP endpoint groups
-  -> contract DTOs and validation
-    -> EF Core unit of work / shared model
-      -> configured SQLite, SQL Server, or PostgreSQL provider
+HTTP Minimal API endpoint groups / MVC controllers
+  -> application services or endpoint use cases
+    -> contract DTOs and domain rules
+      -> EF Core unit of work / shared model
+        -> configured SQLite, SQL Server, or PostgreSQL provider
 ```
 
 - `Domain` owns persistent entities and relationships.
 - `Contracts` owns the JSON request and response boundary expected by React.
-- `Features` owns endpoint-specific queries, commands, validation, and authorization requirements.
+- `Features` owns application services and the Minimal API endpoint groups for events, venues, and personal APIs.
+- `Features/Artists` owns the artist application-service boundary and EF-backed implementation.
+- `Controllers` contains the thin MVC controller version of the artist APIs, running alongside the Minimal APIs for comparison.
+- `Errors` centrally maps unexpected exceptions to safe, contract-shaped Problem Details responses.
 - `Infrastructure` owns EF mapping, provider composition, initialization, and deterministic seed data.
 - `Auth` owns development-header and JWT authentication plus Problem Details failures.
 

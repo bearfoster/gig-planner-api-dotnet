@@ -3,11 +3,16 @@ using System.Net.Http.Json;
 using System.Globalization;
 using System.Text.Json;
 using GigPlanner.Api.Contracts;
+using GigPlanner.Api.Features.Artists;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GigPlanner.Api.Tests;
 
 public sealed class ContractTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
+    private readonly ApiFactory _factory = factory;
     private readonly HttpClient _client = factory.CreateClient();
 
     [Fact]
@@ -21,6 +26,56 @@ public sealed class ContractTests(ApiFactory factory) : IClassFixture<ApiFactory
         Assert.Equal(12, page.TotalItems);
         Assert.Equal("Paul Kelly: From St Kilda to Sydney", page.Items[0].Name);
         Assert.Equal("folk", page.Items[0].Genre);
+    }
+
+    [Fact]
+    public async Task ArtistControllerPreservesTheExistingApiContract()
+    {
+        var artistId = Guid.Parse("11111111-1111-4111-8111-111111111111");
+
+        var artists = await _client.GetFromJsonAsync<ArtistSummaryDto[]>("/api/v1/artists");
+        var artist = await _client.GetFromJsonAsync<ArtistDto>($"/api/v1/artists/{artistId}");
+        var events = await _client.GetFromJsonAsync<EventSummaryDto[]>($"/api/v1/artists/{artistId}/events");
+
+        Assert.Equal(6, artists?.Length);
+        Assert.Equal("Paul Kelly", artist?.Name);
+        Assert.NotEmpty(events!);
+        Assert.All(events!, item => Assert.Equal(artistId, item.Artist.Id));
+    }
+
+    [Fact]
+    public async Task MissingArtistFromControllerReturnsProblemDetails()
+    {
+        var response = await _client.GetAsync($"/api/v1/artists/{Guid.NewGuid()}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("Artist not found", problem.RootElement.GetProperty("title").GetString());
+        Assert.Equal("That artist could not be found.", problem.RootElement.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task UnexpectedArtistServiceFailureReturnsCentralProblemDetails()
+    {
+        using var application = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IArtistService>();
+                services.AddScoped<IArtistService, FailingArtistService>();
+            }));
+        using var client = application.CreateClient();
+
+        var response = await client.GetAsync("/api/v1/artists");
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("Unexpected server error", problem.RootElement.GetProperty("title").GetString());
+        Assert.Equal(
+            "An unexpected error occurred while processing the request.",
+            problem.RootElement.GetProperty("detail").GetString());
+        Assert.True(problem.RootElement.TryGetProperty("traceId", out _));
     }
 
     [Fact]
@@ -117,4 +172,18 @@ public sealed class ContractTests(ApiFactory factory) : IClassFixture<ApiFactory
         "https://example.com/tickets",
         "18+",
         false);
+
+    private sealed class FailingArtistService : IArtistService
+    {
+        public Task<IReadOnlyList<ArtistSummaryDto>> ListArtistsAsync(CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Test-only service failure.");
+
+        public Task<ArtistDto?> GetArtistAsync(Guid artistId, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Test-only service failure.");
+
+        public Task<IReadOnlyList<EventSummaryDto>?> ListArtistEventsAsync(
+            Guid artistId,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Test-only service failure.");
+    }
 }
