@@ -1,4 +1,6 @@
 using GigPlanner.Application.Venues;
+using GigPlanner.Contracts.V1;
+using Microsoft.AspNetCore.Mvc;
 
 namespace GigPlanner.Api.Features;
 
@@ -7,9 +9,17 @@ public static class DirectoryEndpoints
     public static IEndpointRouteBuilder MapDirectoryEndpoints(this IEndpointRouteBuilder routes)
     {
         var venues = routes.MapGroup("/api/v1/venues").WithTags("Venues");
-        venues.MapGet("/", ListVenues).WithName("ListVenues");
-        venues.MapGet("/{venueId:guid}", GetVenue).WithName("GetVenue");
-        venues.MapGet("/{venueId:guid}/events", ListVenueEvents).WithName("ListVenueEvents");
+        venues.MapGet("/", ListVenues)
+            .WithName("ListVenues")
+            .Produces<IReadOnlyList<VenueSummaryDto>>();
+        venues.MapGet("/{venueId:guid}", GetVenue)
+            .WithName("GetVenue")
+            .Produces<VenueDto>()
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+        venues.MapGet("/{venueId:guid}/events", ListVenueEvents)
+            .WithName("ListVenueEvents")
+            .Produces<IReadOnlyList<EventSummaryDto>>()
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
         return routes;
     }
 

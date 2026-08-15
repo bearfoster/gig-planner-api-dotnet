@@ -1,9 +1,28 @@
+using System.Diagnostics;
 using GigPlanner.Application.Common;
 
 namespace GigPlanner.Api.Features;
 
 public static class ApiResults
 {
+    public static string GetTraceId(HttpContext context)
+    {
+        if (Activity.Current is { } activity) return activity.TraceId.ToString();
+
+        if (ActivityContext.TryParse(
+            context.Request.Headers.TraceParent,
+            context.Request.Headers.TraceState,
+            out var parent))
+        {
+            return parent.TraceId.ToString();
+        }
+
+        var identifier = context.TraceIdentifier;
+        return identifier.Length >= 35 && identifier.StartsWith("00-", StringComparison.Ordinal)
+            ? identifier.Substring(3, 32)
+            : identifier;
+    }
+
     public static IResult NotFound(string title, string detail) =>
         Results.Problem(statusCode: StatusCodes.Status404NotFound, title: title, detail: detail);
 

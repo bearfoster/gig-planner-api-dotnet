@@ -3,6 +3,7 @@ using GigPlanner.Api.Auth;
 using GigPlanner.Api.Errors;
 using GigPlanner.Api.Features;
 using GigPlanner.Application.DependencyInjection;
+using GigPlanner.Contracts.V1;
 using GigPlanner.Infrastructure.DependencyInjection;
 using GigPlanner.Infrastructure.Observability;
 using GigPlanner.Infrastructure.Persistence;
@@ -13,7 +14,7 @@ builder.Logging.AddGigPlannerStructuredTelemetry("GigPlanner.Api");
 builder.Services.AddProblemDetails(options =>
 {
     options.CustomizeProblemDetails = context =>
-        context.ProblemDetails.Extensions.TryAdd("traceId", context.HttpContext.TraceIdentifier);
+        context.ProblemDetails.Extensions["traceId"] = ApiResults.GetTraceId(context.HttpContext);
 });
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddOpenApi();
@@ -40,7 +41,9 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/health", () => Results.Ok(new { status = "healthy" })).WithTags("Operations");
+app.MapGet("/health", () => Results.Ok(new HealthResponse("healthy")))
+    .WithTags("Operations")
+    .Produces<HealthResponse>();
 app.MapOpenApi("/openapi/{documentName}.json");
 app.MapControllers();
 app.MapEventEndpoints();

@@ -1,5 +1,7 @@
 namespace GigPlanner.Contracts.V1;
 
+public sealed record HealthResponse(string Status);
+
 public sealed record ArtistSummaryDto(Guid Id, string Name, string Genre, string ImageUrl);
 
 public sealed record ArtistDto(

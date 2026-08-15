@@ -1,5 +1,6 @@
 using GigPlanner.Application.Events;
 using GigPlanner.Contracts.V1;
+using Microsoft.AspNetCore.Mvc;
 
 namespace GigPlanner.Api.Features;
 
@@ -8,11 +9,35 @@ public static class EventEndpoints
     public static RouteGroupBuilder MapEventEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1/events").WithTags("Events");
-        group.MapGet("/", ListEvents).WithName("ListEvents");
-        group.MapGet("/{eventId:guid}", GetEvent).WithName("GetEvent");
-        group.MapPost("/", CreateEvent).RequireAuthorization(policy => policy.RequireRole("admin")).WithName("CreateEvent");
-        group.MapPut("/{eventId:guid}", UpdateEvent).RequireAuthorization(policy => policy.RequireRole("admin")).WithName("UpdateEvent");
-        group.MapDelete("/{eventId:guid}", DeleteEvent).RequireAuthorization(policy => policy.RequireRole("admin")).WithName("DeleteEvent");
+        group.MapGet("/", ListEvents)
+            .WithName("ListEvents")
+            .Produces<PagedEventsDto>();
+        group.MapGet("/{eventId:guid}", GetEvent)
+            .WithName("GetEvent")
+            .Produces<EventDto>()
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+        group.MapPost("/", CreateEvent)
+            .RequireAuthorization(policy => policy.RequireRole("admin"))
+            .WithName("CreateEvent")
+            .Produces<EventDto>(StatusCodes.Status201Created)
+            .Produces<HttpValidationProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden);
+        group.MapPut("/{eventId:guid}", UpdateEvent)
+            .RequireAuthorization(policy => policy.RequireRole("admin"))
+            .WithName("UpdateEvent")
+            .Produces<EventDto>()
+            .Produces<HttpValidationProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+        group.MapDelete("/{eventId:guid}", DeleteEvent)
+            .RequireAuthorization(policy => policy.RequireRole("admin"))
+            .WithName("DeleteEvent")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
         return group;
     }
 

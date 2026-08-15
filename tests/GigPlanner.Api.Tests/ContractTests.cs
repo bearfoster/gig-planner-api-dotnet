@@ -145,11 +145,13 @@ public sealed class ContractTests(ApiFactory factory) : IClassFixture<ApiFactory
     [Fact]
     public async Task InvalidArtistReturnsContractShapedValidationProblem()
     {
+        const string traceId = "11111111111111111111111111111111";
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/events")
         {
             Content = JsonContent.Create(ValidEvent() with { ArtistId = Guid.NewGuid() })
         };
         request.Headers.Add("X-Mock-Role", "admin");
+        request.Headers.Add("traceparent", $"00-{traceId}-2222222222222222-01");
 
         var response = await _client.SendAsync(request);
 
@@ -157,6 +159,7 @@ public sealed class ContractTests(ApiFactory factory) : IClassFixture<ApiFactory
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("Validation failed", problem.RootElement.GetProperty("title").GetString());
         Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty("artistId", out _));
+        Assert.Equal(traceId, problem.RootElement.GetProperty("traceId").GetString());
     }
 
     [Fact]
@@ -182,6 +185,25 @@ public sealed class ContractTests(ApiFactory factory) : IClassFixture<ApiFactory
             ],
             paths.Select(item => item.Key).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(paths.Select(item => item.Key), path => path.Contains("/tenants/", StringComparison.Ordinal));
+
+        foreach (var (path, pathItem) in paths)
+        {
+            foreach (var operation in pathItem!.AsObject().Where(item =>
+                         item.Key is "get" or "post" or "put" or "patch" or "delete"))
+            {
+                var responses = operation.Value!["responses"]!.AsObject();
+                var success = responses.First(item => item.Key[0] == '2').Value!;
+                if (success["content"] is null)
+                {
+                    Assert.Equal("delete", operation.Key);
+                    continue;
+                }
+
+                Assert.True(
+                    success["content"]!["application/json"]?["schema"] is not null,
+                    $"{operation.Key.ToUpperInvariant()} {path} must describe its JSON success response.");
+            }
+        }
     }
 
     private static SaveEventRequest ValidEvent() => new(

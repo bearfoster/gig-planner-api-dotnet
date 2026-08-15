@@ -3,7 +3,7 @@ name: Backend
 on:
   pull_request:
   push:
-    branches: [codex/event-planner]
+    branches: [codex/event-planner, codex/phase-0-integration]
 
 jobs:
   verify:

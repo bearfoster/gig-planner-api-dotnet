@@ -37,7 +37,11 @@ The backend-owned contract is [openapi/gig-planner-v1.json](openapi/gig-planner-
 ./scripts/export-openapi.sh --check
 ```
 
-The export uses ASP.NET Core's build-time document generator and does not start a database. Running it twice must produce no diff. At the Phase 0 integration checkpoint, copy this exact file to the frontend's configured OpenAPI snapshot location, then run `npm run api:generate` and `npm run api:check` in `../gig-planner-fe`. Phase 0B itself does not edit frontend files.
+The export uses ASP.NET Core's build-time document generator and does not start a
+database. Running it twice must produce no diff. The integrated frontend command
+`npm run api:refresh` exports this artifact, copies it byte-for-byte to the
+frontend snapshot, and regenerates Orval output. `npm run api:check` verifies all
+three layers remain current.
 
 ## Boundaries and tenancy foundation
 

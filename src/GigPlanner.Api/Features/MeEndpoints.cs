@@ -2,6 +2,7 @@ using System.Security.Claims;
 using GigPlanner.Api.Auth;
 using GigPlanner.Application.Personal;
 using GigPlanner.Contracts.V1;
+using Microsoft.AspNetCore.Mvc;
 
 namespace GigPlanner.Api.Features;
 
@@ -10,14 +11,44 @@ public static class MeEndpoints
     public static RouteGroupBuilder MapMeEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1/me").WithTags("User").RequireAuthorization();
-        group.MapGet("/", GetCurrentUser).WithName("GetCurrentUser");
-        group.MapGet("/favourites", ListFavourites).WithName("ListFavourites");
-        group.MapPost("/favourites", AddFavourite).WithName("AddFavourite");
-        group.MapDelete("/favourites/{eventId:guid}", RemoveFavourite).WithName("RemoveFavourite");
-        group.MapGet("/plans/{weekend}", GetWeekendPlan).WithName("GetWeekendPlan");
-        group.MapPost("/plans/{weekend}/events", AddWeekendPlanEntry).WithName("AddWeekendPlanEntry");
-        group.MapPatch("/plans/{weekend}/events/{eventId:guid}", UpdateWeekendPlanEntry).WithName("UpdateWeekendPlanEntry");
-        group.MapDelete("/plans/{weekend}/events/{eventId:guid}", RemoveWeekendPlanEntry).WithName("RemoveWeekendPlanEntry");
+        group.MapGet("/", GetCurrentUser)
+            .WithName("GetCurrentUser")
+            .Produces<CurrentUserDto>()
+            .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized);
+        group.MapGet("/favourites", ListFavourites)
+            .WithName("ListFavourites")
+            .Produces<IReadOnlyList<FavouriteDto>>()
+            .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized);
+        group.MapPost("/favourites", AddFavourite)
+            .WithName("AddFavourite")
+            .Produces<FavouriteDto>(StatusCodes.Status201Created)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized);
+        group.MapDelete("/favourites/{eventId:guid}", RemoveFavourite)
+            .WithName("RemoveFavourite")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+        group.MapGet("/plans/{weekend}", GetWeekendPlan)
+            .WithName("GetWeekendPlan")
+            .Produces<WeekendPlanDto>()
+            .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized);
+        group.MapPost("/plans/{weekend}/events", AddWeekendPlanEntry)
+            .WithName("AddWeekendPlanEntry")
+            .Produces<WeekendPlanEntryDto>(StatusCodes.Status201Created)
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized);
+        group.MapPatch("/plans/{weekend}/events/{eventId:guid}", UpdateWeekendPlanEntry)
+            .WithName("UpdateWeekendPlanEntry")
+            .Produces<WeekendPlanEntryDto>()
+            .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+        group.MapDelete("/plans/{weekend}/events/{eventId:guid}", RemoveWeekendPlanEntry)
+            .WithName("RemoveWeekendPlanEntry")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
         return group;
     }
 
