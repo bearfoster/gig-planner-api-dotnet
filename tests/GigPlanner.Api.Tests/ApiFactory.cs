@@ -19,9 +19,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             {
                 ["ConnectionStrings:GigPlanner"] = $"Data Source={_databasePath}",
                 ["Database:Provider"] = "SQLite",
-                ["Database:EnsureCreated"] = "true",
                 ["Authentication:Mode"] = "DevelopmentHeader"
             });
         });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (File.Exists(_databasePath)) File.Delete(_databasePath);
     }
 }

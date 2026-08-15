@@ -1,4 +1,12 @@
 <Solution>
+  <Project Path="src/GigPlanner.Domain/GigPlanner.Domain.csproj" />
+  <Project Path="src/GigPlanner.Contracts/GigPlanner.Contracts.csproj" />
+  <Project Path="src/GigPlanner.Application/GigPlanner.Application.csproj" />
+  <Project Path="src/GigPlanner.Infrastructure/GigPlanner.Infrastructure.csproj" />
   <Project Path="src/GigPlanner.Api/GigPlanner.Api.csproj" />
+  <Project Path="src/GigPlanner.Worker/GigPlanner.Worker.csproj" />
   <Project Path="tests/GigPlanner.Api.Tests/GigPlanner.Api.Tests.csproj" />
+  <Project Path="tests/GigPlanner.Application.Tests/GigPlanner.Application.Tests.csproj" />
+  <Project Path="tests/GigPlanner.Infrastructure.Tests/GigPlanner.Infrastructure.Tests.csproj" />
+  <Project Path="tests/GigPlanner.Architecture.Tests/GigPlanner.Architecture.Tests.csproj" />
 </Solution>

@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
-using GigPlanner.Api.Infrastructure;
+using GigPlanner.Application.Common;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -91,7 +91,7 @@ public sealed class DevelopmentHeaderAuthenticationHandler(
 
         var claims = new List<Claim>
         {
-            new(ClaimTypes.NameIdentifier, SeedData.DemoUserId.ToString()),
+            new(ClaimTypes.NameIdentifier, CompatibilityData.DemoUserId.ToString()),
             new(ClaimTypes.Name, "Alex Chen"),
             new(ClaimTypes.Email, "alex.chen@example.test"),
             new(ClaimTypes.Role, "user")

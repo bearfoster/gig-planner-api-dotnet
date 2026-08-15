@@ -1,33 +1,48 @@
-using GigPlanner.Api.Contracts;
-using GigPlanner.Api.Domain;
-using GigPlanner.Api.Infrastructure;
-using Microsoft.EntityFrameworkCore;
+using GigPlanner.Application.Events;
+using GigPlanner.Contracts.V1;
+using Microsoft.AspNetCore.Mvc;
 
 namespace GigPlanner.Api.Features;
 
 public static class EventEndpoints
 {
-    private static readonly HashSet<string> Genres =
-        new(["rock", "indie", "folk", "electronic", "jazz", "punk", "pop", "country"], StringComparer.Ordinal);
-
-    private static readonly HashSet<string> Statuses =
-        new(["available", "limited", "sold-out", "cancelled"], StringComparer.Ordinal);
-
     public static RouteGroupBuilder MapEventEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1/events").WithTags("Events");
-
-        group.MapGet("/", ListEvents).WithName("ListEvents");
-        group.MapGet("/{eventId:guid}", GetEvent).WithName("GetEvent");
-        group.MapPost("/", CreateEvent).RequireAuthorization(policy => policy.RequireRole("admin")).WithName("CreateEvent");
-        group.MapPut("/{eventId:guid}", UpdateEvent).RequireAuthorization(policy => policy.RequireRole("admin")).WithName("UpdateEvent");
-        group.MapDelete("/{eventId:guid}", DeleteEvent).RequireAuthorization(policy => policy.RequireRole("admin")).WithName("DeleteEvent");
-
+        group.MapGet("/", ListEvents)
+            .WithName("ListEvents")
+            .Produces<PagedEventsDto>();
+        group.MapGet("/{eventId:guid}", GetEvent)
+            .WithName("GetEvent")
+            .Produces<EventDto>()
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+        group.MapPost("/", CreateEvent)
+            .RequireAuthorization(policy => policy.RequireRole("admin"))
+            .WithName("CreateEvent")
+            .Produces<EventDto>(StatusCodes.Status201Created)
+            .Produces<HttpValidationProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden);
+        group.MapPut("/{eventId:guid}", UpdateEvent)
+            .RequireAuthorization(policy => policy.RequireRole("admin"))
+            .WithName("UpdateEvent")
+            .Produces<EventDto>()
+            .Produces<HttpValidationProblemDetails>(StatusCodes.Status400BadRequest)
+            .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
+        group.MapDelete("/{eventId:guid}", DeleteEvent)
+            .RequireAuthorization(policy => policy.RequireRole("admin"))
+            .WithName("DeleteEvent")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<ProblemDetails>(StatusCodes.Status401Unauthorized)
+            .Produces<ProblemDetails>(StatusCodes.Status403Forbidden)
+            .Produces<ProblemDetails>(StatusCodes.Status404NotFound);
         return group;
     }
 
     private static async Task<IResult> ListEvents(
-        GigPlannerDbContext db,
+        IEventService service,
         string? search,
         string? suburb,
         Guid? venueId,
@@ -38,165 +53,51 @@ public static class EventEndpoints
         DateTimeOffset? to,
         int page = 1,
         int pageSize = 9,
-        string sort = "date-asc")
+        string sort = "date-asc",
+        CancellationToken cancellationToken = default)
     {
-        if (search?.Length > 100)
-        {
-            return ApiResults.BadRequest("Invalid request", "Search cannot exceed 100 characters.");
-        }
-
-        page = Math.Max(1, page);
-        pageSize = Math.Clamp(pageSize, 1, 50);
-        var query = db.Events.AsNoTracking().Include(item => item.Artist).Include(item => item.Venue).AsQueryable();
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-#pragma warning disable CA1304, CA1311, CA1862 // These string operations must remain EF-translatable.
-            var term = search.ToLower();
-            query = query.Where(item => item.Name.ToLower().Contains(term) || item.Artist.Name.ToLower().Contains(term));
-#pragma warning restore CA1304, CA1311, CA1862
-        }
-        if (!string.IsNullOrWhiteSpace(suburb)) query = query.Where(item => item.Venue.Suburb == suburb);
-        if (venueId.HasValue) query = query.Where(item => item.VenueId == venueId.Value);
-        if (artistId.HasValue) query = query.Where(item => item.ArtistId == artistId.Value);
-        if (!string.IsNullOrWhiteSpace(genre)) query = query.Where(item => item.Genre == genre);
-        if (!string.IsNullOrWhiteSpace(status)) query = query.Where(item => item.Status == status);
-        if (from.HasValue) query = query.Where(item => item.StartsAt >= from.Value.UtcDateTime);
-        if (to.HasValue) query = query.Where(item => item.StartsAt <= to.Value.UtcDateTime);
-
-        query = sort switch
-        {
-            "date-desc" => query.OrderByDescending(item => item.StartsAt),
-            "price-asc" => query.OrderBy(item => item.Price ?? 0),
-            _ => query.OrderBy(item => item.StartsAt)
-        };
-
-        var totalItems = await query.CountAsync();
-        var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
-        var response = new PagedEventsDto(
-            items.Select(item => item.ToSummary()).ToArray(),
-            page,
-            pageSize,
-            totalItems,
-            (int)Math.Ceiling(totalItems / (double)pageSize));
-        return Results.Ok(response);
+        var result = await service.ListAsync(
+            new(search, suburb, venueId, artistId, genre, status, from, to, page, pageSize, sort),
+            cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : ApiResults.FromError(result.Error!);
     }
 
-    private static async Task<IResult> GetEvent(Guid eventId, GigPlannerDbContext db)
+    private static async Task<IResult> GetEvent(
+        Guid eventId,
+        IEventService service,
+        CancellationToken cancellationToken)
     {
-        var item = await EventQuery(db).SingleOrDefaultAsync(item => item.Id == eventId);
-        return item is null
-            ? ApiResults.NotFound("Event not found", "That gig may have been removed or the link is incorrect.")
-            : Results.Ok(item.ToDto());
+        var result = await service.GetAsync(eventId, cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : ApiResults.FromError(result.Error!);
     }
 
-    private static async Task<IResult> CreateEvent(SaveEventRequest request, GigPlannerDbContext db)
-    {
-        var validation = await ValidateAsync(request, db);
-        if (validation.Errors.Count > 0) return ApiResults.Validation(validation.Errors);
-
-        var item = BuildEvent(Guid.NewGuid(), request, validation.Artist!, validation.Venue!);
-        db.Events.Add(item);
-        await db.SaveChangesAsync();
-        return Results.Created($"/api/v1/events/{item.Id}", item.ToDto());
-    }
-
-    private static async Task<IResult> UpdateEvent(Guid eventId, SaveEventRequest request, GigPlannerDbContext db)
-    {
-        var item = await EventQuery(db, tracking: true).SingleOrDefaultAsync(item => item.Id == eventId);
-        if (item is null) return ApiResults.NotFound("Event not found", "The event no longer exists.");
-
-        var validation = await ValidateAsync(request, db);
-        if (validation.Errors.Count > 0) return ApiResults.Validation(validation.Errors);
-
-        ApplyEvent(item, request, validation.Artist!, validation.Venue!);
-        await db.SaveChangesAsync();
-        return Results.Ok(item.ToDto());
-    }
-
-    private static async Task<IResult> DeleteEvent(Guid eventId, GigPlannerDbContext db)
-    {
-        var item = await db.Events.SingleOrDefaultAsync(item => item.Id == eventId);
-        if (item is null) return ApiResults.NotFound("Event not found", "The event no longer exists.");
-
-        db.Events.Remove(item);
-        await db.SaveChangesAsync();
-        return Results.NoContent();
-    }
-
-    private static IQueryable<GigEvent> EventQuery(GigPlannerDbContext db, bool tracking = false)
-    {
-        var query = db.Events.Include(item => item.Artist).Include(item => item.Venue);
-        return tracking ? query : query.AsNoTracking();
-    }
-
-    private static async Task<(Dictionary<string, string[]> Errors, Artist? Artist, Venue? Venue)> ValidateAsync(
+    private static async Task<IResult> CreateEvent(
         SaveEventRequest request,
-        GigPlannerDbContext db)
+        IEventService service,
+        CancellationToken cancellationToken)
     {
-        var errors = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-        if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Length < 3)
-            errors["name"] = ["Name must contain at least 3 characters."];
-        else if (request.Name.Length > 120)
-            errors["name"] = ["Name cannot exceed 120 characters."];
-        else if (request.Name.Contains("reject", StringComparison.OrdinalIgnoreCase))
-            errors["name"] = ["The API rejected this event name."];
-        if (!Genres.Contains(request.Genre)) errors["genre"] = ["Choose a valid genre."];
-        if (!Statuses.Contains(request.Status)) errors["status"] = ["Choose a valid status."];
-        if (request.Price < 0) errors["price"] = ["Price cannot be negative."];
-        if (string.IsNullOrWhiteSpace(request.Description) || request.Description.Length < 20)
-            errors["description"] = ["Description must contain at least 20 characters."];
-        if (!Uri.TryCreate(request.ImageUrl, UriKind.Absolute, out _)) errors["imageUrl"] = ["Choose a valid image URL."];
-        if (request.TicketUrl is not null && !Uri.TryCreate(request.TicketUrl, UriKind.Absolute, out _))
-            errors["ticketUrl"] = ["Choose a valid ticket URL."];
-
-        var artist = await db.Artists.FindAsync(request.ArtistId);
-        var venue = await db.Venues.FindAsync(request.VenueId);
-        if (artist is null) errors["artistId"] = ["Choose a valid artist."];
-        if (venue is null) errors["venueId"] = ["Choose a valid venue."];
-        return (errors, artist, venue);
+        var result = await service.CreateAsync(request, cancellationToken);
+        return result.IsSuccess
+            ? Results.Created($"/api/v1/events/{result.Value!.Id}", result.Value)
+            : ApiResults.FromError(result.Error!);
     }
 
-    private static GigEvent BuildEvent(Guid id, SaveEventRequest request, Artist artist, Venue venue)
+    private static async Task<IResult> UpdateEvent(
+        Guid eventId,
+        SaveEventRequest request,
+        IEventService service,
+        CancellationToken cancellationToken)
     {
-        var item = new GigEvent
-        {
-            Id = id,
-            Name = request.Name,
-            StartsAt = request.StartsAt.UtcDateTime,
-            DoorsAt = request.DoorsAt.UtcDateTime,
-            Genre = request.Genre,
-            Status = request.Status,
-            Price = request.Price,
-            ImageUrl = request.ImageUrl,
-            ArtistId = artist.Id,
-            Artist = artist,
-            VenueId = venue.Id,
-            Venue = venue,
-            Description = request.Description,
-            TicketUrl = request.TicketUrl,
-            AgeRestriction = request.AgeRestriction,
-            Featured = request.Featured
-        };
-        return item;
+        var result = await service.UpdateAsync(eventId, request, cancellationToken);
+        return result.IsSuccess ? Results.Ok(result.Value) : ApiResults.FromError(result.Error!);
     }
 
-    private static void ApplyEvent(GigEvent item, SaveEventRequest request, Artist artist, Venue venue)
+    private static async Task<IResult> DeleteEvent(
+        Guid eventId,
+        IEventService service,
+        CancellationToken cancellationToken)
     {
-        item.Name = request.Name;
-        item.StartsAt = request.StartsAt.UtcDateTime;
-        item.DoorsAt = request.DoorsAt.UtcDateTime;
-        item.Genre = request.Genre;
-        item.Status = request.Status;
-        item.Price = request.Price;
-        item.ImageUrl = request.ImageUrl;
-        item.ArtistId = artist.Id;
-        item.Artist = artist;
-        item.VenueId = venue.Id;
-        item.Venue = venue;
-        item.Description = request.Description;
-        item.TicketUrl = request.TicketUrl;
-        item.AgeRestriction = request.AgeRestriction;
-        item.Featured = request.Featured;
+        var result = await service.DeleteAsync(eventId, cancellationToken);
+        return result.IsSuccess ? Results.NoContent() : ApiResults.FromError(result.Error!);
     }
 }
