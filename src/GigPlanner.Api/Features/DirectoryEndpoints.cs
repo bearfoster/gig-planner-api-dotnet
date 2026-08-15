@@ -1,6 +1,4 @@
-using GigPlanner.Api.Contracts;
-using GigPlanner.Api.Infrastructure;
-using Microsoft.EntityFrameworkCore;
+using GigPlanner.Application.Venues;
 
 namespace GigPlanner.Api.Features;
 
@@ -15,31 +13,28 @@ public static class DirectoryEndpoints
         return routes;
     }
 
-    private static async Task<IResult> ListVenues(GigPlannerDbContext db)
-    {
-        var items = await db.Venues.AsNoTracking().OrderBy(item => item.Name).ToListAsync();
-        return Results.Ok(items.Select(item => item.ToSummary()));
-    }
+    private static async Task<IResult> ListVenues(IVenueService service, CancellationToken cancellationToken) =>
+        Results.Ok(await service.ListVenuesAsync(cancellationToken));
 
-    private static async Task<IResult> GetVenue(Guid venueId, GigPlannerDbContext db)
+    private static async Task<IResult> GetVenue(
+        Guid venueId,
+        IVenueService service,
+        CancellationToken cancellationToken)
     {
-        var item = await db.Venues.AsNoTracking().SingleOrDefaultAsync(item => item.Id == venueId);
+        var item = await service.GetVenueAsync(venueId, cancellationToken);
         return item is null
             ? ApiResults.NotFound("Venue not found", "That venue could not be found.")
-            : Results.Ok(item.ToDto());
+            : Results.Ok(item);
     }
 
-    private static async Task<IResult> ListVenueEvents(Guid venueId, GigPlannerDbContext db)
+    private static async Task<IResult> ListVenueEvents(
+        Guid venueId,
+        IVenueService service,
+        CancellationToken cancellationToken)
     {
-        if (!await db.Venues.AnyAsync(item => item.Id == venueId))
-            return ApiResults.NotFound("Venue not found", "That venue could not be found.");
-
-        var events = await db.Events.AsNoTracking()
-            .Include(item => item.Artist)
-            .Include(item => item.Venue)
-            .Where(item => item.VenueId == venueId)
-            .OrderBy(item => item.StartsAt)
-            .ToListAsync();
-        return Results.Ok(events.Select(item => item.ToSummary()));
+        var events = await service.ListVenueEventsAsync(venueId, cancellationToken);
+        return events is null
+            ? ApiResults.NotFound("Venue not found", "That venue could not be found.")
+            : Results.Ok(events);
     }
 }

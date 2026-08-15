@@ -1,3 +1,5 @@
+using GigPlanner.Application.Common;
+
 namespace GigPlanner.Api.Features;
 
 public static class ApiResults
@@ -14,4 +16,19 @@ public static class ApiResults
             title: "Validation failed",
             detail: "One or more fields are invalid.",
             extensions: new Dictionary<string, object?> { ["errors"] = errors });
+
+    public static IResult FromError(ApplicationError error) => error.Type switch
+    {
+        ApplicationErrorType.NotFound => NotFound(error.Title, error.Detail),
+        ApplicationErrorType.Validation => Results.Problem(
+            statusCode: StatusCodes.Status400BadRequest,
+            title: error.Title,
+            detail: error.Detail,
+            extensions: new Dictionary<string, object?> { ["errors"] = error.Errors }),
+        ApplicationErrorType.Unauthorized => Results.Problem(
+            statusCode: StatusCodes.Status401Unauthorized,
+            title: error.Title,
+            detail: error.Detail),
+        _ => BadRequest(error.Title, error.Detail)
+    };
 }

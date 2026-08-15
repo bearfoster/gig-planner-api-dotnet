@@ -1,8 +1,13 @@
-namespace GigPlanner.Api.Domain;
+using GigPlanner.Domain.Identity;
+using GigPlanner.Domain.Tenancy;
+
+namespace GigPlanner.Domain.Catalogue;
 
 public sealed class Artist
 {
-    public Guid Id { get; set; }
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public required Tenant Tenant { get; init; }
     public required string Name { get; set; }
     public required string Genre { get; set; }
     public required string Hometown { get; set; }
@@ -14,7 +19,9 @@ public sealed class Artist
 
 public sealed class Venue
 {
-    public Guid Id { get; set; }
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public required Tenant Tenant { get; init; }
     public required string Name { get; set; }
     public required string Suburb { get; set; }
     public required string Address { get; set; }
@@ -27,7 +34,9 @@ public sealed class Venue
 
 public sealed class GigEvent
 {
-    public Guid Id { get; set; }
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public required Tenant Tenant { get; init; }
     public required string Name { get; set; }
     public DateTime StartsAt { get; set; }
     public DateTime DoorsAt { get; set; }
@@ -47,32 +56,25 @@ public sealed class GigEvent
     public ICollection<WeekendPlanEntry> PlanEntries { get; set; } = [];
 }
 
-public sealed class AppUser
-{
-    public Guid Id { get; set; }
-    public required string Name { get; set; }
-    public required string Email { get; set; }
-    public string? AvatarUrl { get; set; }
-    public required string Initials { get; set; }
-    public ICollection<Favourite> Favourites { get; set; } = [];
-    public ICollection<WeekendPlanEntry> PlanEntries { get; set; } = [];
-}
-
 public sealed class Favourite
 {
-    public Guid UserId { get; set; }
-    public required AppUser User { get; set; }
-    public Guid EventId { get; set; }
+    public Guid TenantId { get; init; }
+    public required Tenant Tenant { get; init; }
+    public Guid UserId { get; init; }
+    public required AppUser User { get; init; }
+    public Guid EventId { get; init; }
     public required GigEvent Event { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 
 public sealed class WeekendPlanEntry
 {
-    public Guid UserId { get; set; }
-    public required AppUser User { get; set; }
-    public DateOnly Weekend { get; set; }
-    public Guid EventId { get; set; }
+    public Guid TenantId { get; init; }
+    public required Tenant Tenant { get; init; }
+    public Guid UserId { get; init; }
+    public required AppUser User { get; init; }
+    public DateOnly Weekend { get; init; }
+    public Guid EventId { get; init; }
     public required GigEvent Event { get; set; }
     public required string Note { get; set; }
 }

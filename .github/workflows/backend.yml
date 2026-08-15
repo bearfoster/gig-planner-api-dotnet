@@ -1,0 +1,21 @@
+name: Backend
+
+on:
+  pull_request:
+  push:
+    branches: [codex/event-planner]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.300
+      - run: dotnet tool restore
+      - run: dotnet restore
+      - run: dotnet build GigPlanner.slnx --no-restore
+      - run: dotnet test GigPlanner.slnx --no-build --no-restore
+      - run: dotnet tool run dotnet-ef migrations has-pending-model-changes --project src/GigPlanner.Infrastructure --startup-project src/GigPlanner.Infrastructure --no-build
+      - run: ./scripts/export-openapi.sh --check

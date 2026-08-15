@@ -2,8 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Globalization;
 using System.Text.Json;
-using GigPlanner.Api.Contracts;
-using GigPlanner.Api.Features.Artists;
+using System.Text.Json.Nodes;
+using GigPlanner.Application.Artists;
+using GigPlanner.Contracts.V1;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -156,6 +157,31 @@ public sealed class ContractTests(ApiFactory factory) : IClassFixture<ApiFactory
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("Validation failed", problem.RootElement.GetProperty("title").GetString());
         Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty("artistId", out _));
+    }
+
+    [Fact]
+    public async Task RuntimeOpenApiMatchesTheBackendOwnedSnapshotAndPreservesRoutes()
+    {
+        var runtime = JsonNode.Parse(await _client.GetStringAsync("/openapi/v1.json"));
+        var snapshotPath = Path.GetFullPath(
+            Path.Combine(AppContext.BaseDirectory, "../../../../../openapi/gig-planner-v1.json"));
+        var snapshot = JsonNode.Parse(await File.ReadAllTextAsync(
+            snapshotPath,
+            CancellationToken.None));
+
+        runtime!.AsObject().Remove("servers");
+        Assert.True(JsonNode.DeepEquals(snapshot, runtime));
+        var paths = runtime["paths"]!.AsObject();
+        Assert.Equal(
+            [
+                "/api/v1/artists", "/api/v1/artists/{artistId}", "/api/v1/artists/{artistId}/events",
+                "/api/v1/events", "/api/v1/events/{eventId}", "/api/v1/me", "/api/v1/me/favourites",
+                "/api/v1/me/favourites/{eventId}", "/api/v1/me/plans/{weekend}",
+                "/api/v1/me/plans/{weekend}/events", "/api/v1/me/plans/{weekend}/events/{eventId}",
+                "/api/v1/venues", "/api/v1/venues/{venueId}", "/api/v1/venues/{venueId}/events", "/health"
+            ],
+            paths.Select(item => item.Key).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(paths.Select(item => item.Key), path => path.Contains("/tenants/", StringComparison.Ordinal));
     }
 
     private static SaveEventRequest ValidEvent() => new(

@@ -1,5 +1,5 @@
-using GigPlanner.Api.Contracts;
-using GigPlanner.Api.Features.Artists;
+using GigPlanner.Application.Artists;
+using GigPlanner.Contracts.V1;
 using Microsoft.AspNetCore.Mvc;
 
 namespace GigPlanner.Api.Controllers;

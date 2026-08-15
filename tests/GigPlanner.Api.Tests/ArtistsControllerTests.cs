@@ -1,6 +1,6 @@
-using GigPlanner.Api.Contracts;
+using GigPlanner.Application.Artists;
 using GigPlanner.Api.Controllers;
-using GigPlanner.Api.Features.Artists;
+using GigPlanner.Contracts.V1;
 
 namespace GigPlanner.Api.Tests;
 

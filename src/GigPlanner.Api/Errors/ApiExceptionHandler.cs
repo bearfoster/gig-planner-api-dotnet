@@ -1,5 +1,5 @@
+using GigPlanner.Application.Common;
 using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.EntityFrameworkCore;
 
 namespace GigPlanner.Api.Errors;
 
@@ -25,7 +25,7 @@ public sealed partial class ApiExceptionHandler(ILogger<ApiExceptionHandler> log
                 badRequest.StatusCode,
                 "Invalid request",
                 "The request could not be read."),
-            DbUpdateConcurrencyException => new ApiProblem(
+            ApplicationConcurrencyException => new ApiProblem(
                 StatusCodes.Status409Conflict,
                 "Concurrency conflict",
                 "The resource changed while the request was being processed. Refresh it and try again."),
